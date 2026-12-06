@@ -154,6 +154,8 @@ func planActivityEdit(prev *activityMatch, next activityMatch) activityEditActio
   editing an old message does not add an item for it.
 - `next` does not qualify, `prev` qualifying or unknown: remove.
 - Neither qualifies: nothing.
+- An update whose `text` is the same in `previous_message` and `message` (for example, when Slack adds a link
+  preview) changes nothing, because the item only quotes `text`.
 
 Create uses `RemoteEventMessageUpsert`; its `HandleExisting` returns the edit as a sub-event. Removes and edits of
 missing items are ignored by bridgev2.
