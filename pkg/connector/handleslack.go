@@ -633,7 +633,7 @@ func (s *SlackClient) wrapChatResync(meta simplevent.EventMeta, latestMessage st
 			needsBackfill := latestBridgedID < latestMessage
 			if needsBackfill && latestBridgedID != "" && s.Main.Config.ActivityRoom {
 				// Messages that the forward backfill brings in after this one were missed while disconnected.
-				s.activityFloors.set(meta.PortalKey, latestBridgedID)
+				s.activityFloors.set(latestBridgedMessage.Room, latestBridgedID)
 			}
 			return needsBackfill, nil
 		},

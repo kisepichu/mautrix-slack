@@ -90,7 +90,10 @@ func (s *SlackClient) queueActivityBackfill(ctx context.Context, portal *bridgev
 	for i := range messages {
 		evt := (*slack.MessageEvent)(&messages[i])
 		evt.Channel = channelID
-		s.applyActivityMessageEvent(ctx, portal, evt)
+		log := zerolog.Ctx(ctx).With().
+			Str("message_id", string(slackid.MakeMessageID(s.TeamID, channelID, evt.Timestamp))).
+			Logger()
+		s.applyActivityMessageEvent(log.WithContext(ctx), portal, evt)
 	}
 }
 

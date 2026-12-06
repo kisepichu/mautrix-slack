@@ -156,8 +156,11 @@ type activityOp struct {
 }
 
 // planActivityMessageEvent decides what a Slack message event does to the Activity room. classify is classifyMessage
-// bound to the event's channel.
+// bound to the event's channel. 1:1 DMs never have items, so their events change nothing.
 func planActivityMessageEvent(teamID, selfID string, evt *slack.MessageEvent, classify func(*slack.Msg) activityMatch) []activityOp {
+	if isIMChannel(evt.Channel) {
+		return nil
+	}
 	switch {
 	case evt.SubType == slack.MsgSubTypeMessageDeleted:
 		return activityRemoveOps(teamID, selfID, evt.Channel, evt.DeletedTimestamp, evt.PreviousMessage)

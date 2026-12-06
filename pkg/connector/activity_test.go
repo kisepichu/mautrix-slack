@@ -218,6 +218,13 @@ func TestPlanActivityMessageEvent(t *testing.T) {
 			{Kind: activityOpRemove, ItemID: slackid.MakeActivityReactionID(msgID, "U0OTHER", "tada")},
 		}, plan(evt))
 	})
+	t.Run("deleted own message in a 1:1 DM", func(t *testing.T) {
+		evt := &slack.MessageEvent{
+			Msg:             slack.Msg{Channel: "D0DM", SubType: slack.MsgSubTypeMessageDeleted, DeletedTimestamp: ts},
+			PreviousMessage: ownWithReaction,
+		}
+		assert.Empty(t, plan(evt))
+	})
 }
 
 func TestActivityFloors(t *testing.T) {
