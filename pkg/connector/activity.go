@@ -220,11 +220,12 @@ func activityRemoveOps(teamID, selfID, channelID, ts string, previous *slack.Msg
 }
 
 // activityFloors remembers, per portal, the timestamp of the newest bridged message when a forward backfill started.
-// Backfilled messages newer than it were missed while disconnected and produce Activity items. The zero value is
-// ready to use.
+// Backfilled messages newer than it were missed while disconnected and produce Activity items. It also holds those
+// messages until the backfill's callback queues their items. The zero value is ready to use.
 type activityFloors struct {
-	lock   sync.Mutex
-	floors map[networkid.PortalKey]string
+	lock    sync.Mutex
+	floors  map[networkid.PortalKey]string
+	pending map[networkid.PortalKey][]slack.Message
 }
 
 func (f *activityFloors) set(key networkid.PortalKey, ts string) {
@@ -242,4 +243,26 @@ func (f *activityFloors) isAfter(key networkid.PortalKey, ts string) bool {
 	floor, ok := f.floors[key]
 	f.lock.Unlock()
 	return ok && slackTimestampAfter(ts, floor)
+}
+
+// addPending keeps backfilled messages of a portal until takePending returns them.
+func (f *activityFloors) addPending(key networkid.PortalKey, messages []slack.Message) {
+	if len(messages) == 0 {
+		return
+	}
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	if f.pending == nil {
+		f.pending = make(map[networkid.PortalKey][]slack.Message)
+	}
+	f.pending[key] = append(f.pending[key], messages...)
+}
+
+// takePending returns and forgets the pending messages of a portal, in the order they were added.
+func (f *activityFloors) takePending(key networkid.PortalKey) []slack.Message {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	messages := f.pending[key]
+	delete(f.pending, key)
+	return messages
 }

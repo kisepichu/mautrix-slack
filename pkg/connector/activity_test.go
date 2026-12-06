@@ -236,3 +236,21 @@ func TestActivityFloors(t *testing.T) {
 	assert.False(t, floors.isAfter(key, "999999999.000000"), "equal to the floor")
 	assert.False(t, floors.isAfter(networkid.PortalKey{ID: "T0TEAM-C0OTHER"}, "1000000000.000000"), "other portal")
 }
+
+func TestActivityFloorsPending(t *testing.T) {
+	var floors activityFloors
+	key := networkid.PortalKey{ID: "T0TEAM-C0CHAN"}
+	other := networkid.PortalKey{ID: "T0TEAM-C0OTHER"}
+	assert.Empty(t, floors.takePending(key), "nothing pending")
+
+	// With batch sending, thread fetches add their replies before the main timeline's callback takes everything.
+	mainMsg := slack.Message{Msg: slack.Msg{Timestamp: "1700000100.000100"}}
+	reply := slack.Message{Msg: slack.Msg{Timestamp: "1700000200.000100", ThreadTimestamp: "1700000100.000100"}}
+	floors.addPending(key, []slack.Message{mainMsg})
+	floors.addPending(key, []slack.Message{reply})
+	floors.addPending(other, []slack.Message{mainMsg})
+
+	assert.Equal(t, []slack.Message{mainMsg, reply}, floors.takePending(key))
+	assert.Empty(t, floors.takePending(key), "taken messages are forgotten")
+	assert.Equal(t, []slack.Message{mainMsg}, floors.takePending(other), "other portals keep theirs")
+}

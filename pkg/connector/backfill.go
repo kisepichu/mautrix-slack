@@ -133,10 +133,14 @@ func (s *SlackClient) FetchMessages(ctx context.Context, params bridgev2.FetchMe
 
 		AggressiveDeduplication: threadTS != "",
 	}
-	if len(activityMessages) > 0 {
+	if params.Forward && s.Main.Config.ActivityRoom {
+		key := params.Portal.PortalKey
+		s.activityFloors.addPending(key, activityMessages)
 		// bridgev2 calls this after the batch was sent, so the originals are in the database and can be linked.
+		// With batch sending, bridgev2 fetches the replies of backfilled threads while it builds the main batch and
+		// never calls their callbacks, so the main timeline's callback also queues the replies they left pending.
 		resp.CompleteCallback = func() {
-			s.queueActivityBackfill(ctx, params.Portal, channelID, activityMessages)
+			s.queueActivityBackfill(ctx, params.Portal, channelID, s.activityFloors.takePending(key))
 		}
 	}
 	if !resp.MarkRead && lastRead != "" && threadTS == "" {

@@ -192,9 +192,12 @@ bridged and produce no items).
 - **Top-level catch-up (forward backfill).**
   - `wrapChatResync`'s `CheckNeedsBackfillFunc` records a floor for the portal when it returns true with a non-nil
     latest bridged message: the ts of that message. Floors are kept in memory per login.
-  - `FetchMessages` with `Forward` (main timeline or thread) classifies the returned messages newer than the portal's
-    floor, and queues their items from the response's `CompleteCallback`, which bridgev2 calls after the batch was
-    sent.
+  - `FetchMessages` with `Forward` (main timeline or thread) keeps the returned messages newer than the portal's
+    floor as pending, and the response's `CompleteCallback`, which bridgev2 calls after the batch was sent, queues
+    the items of everything pending for the portal. With batch sending (Beeper), bridgev2 fetches the replies of
+    backfilled threads while it builds the main batch and never calls their callbacks; the main timeline's callback
+    runs after the whole batch, threads included, was sent, and queues those replies too. Without batch sending,
+    thread backfills run after the main callback and each thread's callback queues its own replies.
   - Initial backfill of a new portal records no floor, and backward backfill only returns messages older than the
     portal's oldest message, so neither produces items.
 - Timestamps are compared as numbers (`slackid.ParseSlackTimestamp`), as in the catch-up.
