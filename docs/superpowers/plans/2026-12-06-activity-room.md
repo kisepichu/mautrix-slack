@@ -16,7 +16,7 @@
 - Config option `activity_room`, bool, default `false`.
 - Activity portal ID `activity-<teamID>-<userID>`; its receiver is always the login ID, regardless of `split_portals`.
 - Item IDs: `activity-msg-<original message ID>` and `activity-reaction-<original message ID>-<reactor user ID>-<emoji name>`.
-- Compare Slack timestamps numerically (`slackid.ParseSlackTimestamp` / `slackTimestampAfter`), never as strings.
+- Comparisons of Slack timestamps that this feature adds are numeric (`slackid.ParseSlackTimestamp` / `slackTimestampAfter`), never string comparisons. Existing upstream comparisons that the plan's code blocks carry over unchanged (`latestBridgedID < latestMessage` in `wrapChatResync`, `maxMsgID < msg.Timestamp` and `lastRead >= maxMsgID` in `FetchMessages`) stay as they are: this feature does not change upstream behaviour, and `ParseSlackTimestamp` returns the current time for input it cannot parse (such as `""`).
 - Item text is English: `mentioned you`, `mentioned @<group handle>`, `@channel` / `@here` / `@everyone`, `replied to a thread`, `reacted <emoji> to your message`, `View message`. Room name `Activity`.
 - Items carry an empty `m.mentions`.
 - Format imports with `goimports -local go.mau.fi/mautrix-slack`. No `Msgf` with zerolog.
