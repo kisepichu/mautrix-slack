@@ -267,7 +267,10 @@ func (s *SlackClient) activityReasonHTML(ctx context.Context, item *activityItem
 	if item.Reaction != "" {
 		emoji, isImage := s.GetEmoji(ctx, item.Reaction)
 		if isImage {
-			emoji = fmt.Sprintf(":%s:", item.Reaction)
+			// Same inline emoticon as custom emoji in bridged message bodies (msgconv renderRichTextSectionElements).
+			shortcode := html.EscapeString(fmt.Sprintf(":%s:", item.Reaction))
+			return fmt.Sprintf(`reacted <img data-mx-emoticon src="%s" alt="%s" title="%s" height="32"/> to your message`,
+				html.EscapeString(emoji), shortcode, shortcode)
 		}
 		return "reacted " + html.EscapeString(emoji) + " to your message"
 	}
