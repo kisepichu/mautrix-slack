@@ -32,5 +32,11 @@ admins can see and remove the app. Read receipts and typing notifications are no
 restart or a long disconnection, missed thread replies are always caught up; missed top-level messages are caught
 up only if `backfill.enabled: true` is set in the bridge config.
 
+Set `activity_room: true` in the bridge config to get an *Activity* room under the workspace space. Like the
+Activity panel of the Slack client, it collects mentions of you and your user groups, `@channel`/`@here`/`@everyone`,
+reactions to your messages, and replies in threads you started or replied in. Each item links to the original
+message. 1:1 DMs are left out, and Slack's thread subscriptions, keyword notifications and mute settings are not
+reflected.
+
 ## Discussion
 Matrix room: [#slack:maunium.net](https://matrix.to/#/#slack:maunium.net)

@@ -105,6 +105,7 @@ func (s *SlackClient) FetchMessages(ctx context.Context, params bridgev2.FetchMe
 		return nil, err
 	}
 	convertedMessages := make([]*bridgev2.BackfillMessage, 0, len(chunk.Messages))
+	var activityMessages []slack.Message
 	var maxMsgID string
 	for _, msg := range chunk.Messages {
 		if threadTS != "" && msg.Timestamp == threadTS {
@@ -115,6 +116,9 @@ func (s *SlackClient) FetchMessages(ctx context.Context, params bridgev2.FetchMe
 			continue
 		}
 		convertedMessages = append(convertedMessages, s.wrapBackfillMessage(ctx, params.Portal, &msg.Msg, threadTS != ""))
+		if params.Forward && s.Main.Config.ActivityRoom && s.activityFloors.isAfter(params.Portal.PortalKey, msg.Timestamp) {
+			activityMessages = append(activityMessages, msg)
+		}
 		if maxMsgID < msg.Timestamp {
 			maxMsgID = msg.Timestamp
 		}
@@ -128,6 +132,12 @@ func (s *SlackClient) FetchMessages(ctx context.Context, params bridgev2.FetchMe
 		MarkRead: lastRead != "" && maxMsgID != "" && lastRead >= maxMsgID,
 
 		AggressiveDeduplication: threadTS != "",
+	}
+	if len(activityMessages) > 0 {
+		// bridgev2 calls this after the batch was sent, so the originals are in the database and can be linked.
+		resp.CompleteCallback = func() {
+			s.queueActivityBackfill(ctx, params.Portal, channelID, activityMessages)
+		}
 	}
 	if !resp.MarkRead && lastRead != "" && threadTS == "" {
 		resp.ReadUpTo = slackid.ParseSlackTimestamp(lastRead)

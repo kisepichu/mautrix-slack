@@ -45,3 +45,11 @@ func (s *SlackClient) makeTeamPortalKey(teamID string) networkid.PortalKey {
 	}
 	return key
 }
+
+// makeActivityPortalKey returns the key of the login's Activity portal. It always has the login as receiver.
+func (s *SlackClient) makeActivityPortalKey() networkid.PortalKey {
+	return networkid.PortalKey{
+		ID:       slackid.MakeActivityPortalID(s.TeamID, s.UserID),
+		Receiver: s.UserLogin.ID,
+	}
+}
