@@ -59,6 +59,11 @@ mute_channels_by_default: false
 # Other Slack API responses may still include channel metadata, which is not bridged.
 dm_only: false
 
+# Should each login get an "Activity" room under the workspace space, like the Activity panel of the Slack client?
+# It collects mentions of you and your user groups, @channel/@here/@everyone, reactions to your messages,
+# and replies in threads you started or replied in. 1:1 DMs are not included.
+activity_room: false
+
 # Options for backfilling messages from Slack.
 backfill:
     # Number of conversations to fetch from Slack when syncing workspace.

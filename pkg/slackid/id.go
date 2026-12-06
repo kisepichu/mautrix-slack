@@ -121,6 +121,22 @@ func MakePortalKey(teamID, channelID string, userLoginID networkid.UserLoginID, 
 	return
 }
 
+// MakeActivityPortalID returns the ID of a login's Activity portal. It has three dash-separated parts, so
+// ParsePortalID returns empty team and channel IDs for it.
+func MakeActivityPortalID(teamID, userID string) networkid.PortalID {
+	return networkid.PortalID(fmt.Sprintf("activity-%s-%s", teamID, userID))
+}
+
+// MakeActivityMessageID returns the ID of the Activity item for a message. ParseMessageID rejects it.
+func MakeActivityMessageID(messageID networkid.MessageID) networkid.MessageID {
+	return "activity-msg-" + messageID
+}
+
+// MakeActivityReactionID returns the ID of the Activity item for a reaction. ParseMessageID rejects it.
+func MakeActivityReactionID(messageID networkid.MessageID, userID, emoji string) networkid.MessageID {
+	return networkid.MessageID(fmt.Sprintf("activity-reaction-%s-%s-%s", messageID, userID, emoji))
+}
+
 type PartType string
 
 const (
