@@ -167,7 +167,8 @@ missing items are ignored by bridgev2.
 - `m.text`, HTML:
   1. A header: the channel portal's name linked to its room (`matrix.to`), then the reason: `mentioned you`,
      `mentioned @<group handle>`, `@channel` / `@here` / `@everyone`, `replied to a thread`, or
-     `reacted :<emoji>: to your message`.
+     `reacted <emoji> to your message`. Unicode emoji are shown as they are; custom emoji are shown as an inline
+     `data-mx-emoticon` image, like custom emoji in bridged message bodies, with `:<name>:` as the text fallback.
   2. A blockquote of the original message: `text` rendered from mrkdwn by a new exported msgconv method. Blocks are
      not rendered and files are not re-uploaded; file names are listed.
   3. `View message`, linked to the original Matrix event with the existing `GetMentionedMessageURL`. Omitted if the
