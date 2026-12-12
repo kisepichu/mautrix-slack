@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"maunium.net/go/mautrix/bridgev2/networkid"
 )
 
 func TestParseSlackTimestamp(t *testing.T) {
@@ -40,5 +41,20 @@ func TestParseSlackTimestamp(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.expected, ParseSlackTimestamp(tc.input))
 		})
+	}
+}
+
+func TestActivityIDsAreNotChannelOrMessageIDs(t *testing.T) {
+	teamID, channelID := ParsePortalID(MakeActivityPortalID("T0TEAM", "U0SELF"))
+	assert.Empty(t, teamID)
+	assert.Empty(t, channelID)
+
+	msgID := MakeMessageID("T0TEAM", "C0CHAN", "1700000000.000100")
+	for _, itemID := range []networkid.MessageID{
+		MakeActivityMessageID(msgID),
+		MakeActivityReactionID(msgID, "U0OTHER", "thumbsup"),
+	} {
+		_, _, _, ok := ParseMessageID(itemID)
+		assert.False(t, ok, itemID)
 	}
 }

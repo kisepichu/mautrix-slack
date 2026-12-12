@@ -343,13 +343,16 @@ func (s *SlackClient) wrapEvent(ctx context.Context, rawEvt any) (bridgev2.Remot
 			}
 			return c
 		})
+		meta.PostHandleFunc = s.activityMessagePostHandler(evt)
 		wrapped = s.wrapMessage(meta, evt)
 
 	case *slack.ReactionAddedEvent:
 		meta, metaErr = s.makeEventMeta(ctx, evt.Item.Channel, nil, evt.User, evt.EventTimestamp)
+		meta.PostHandleFunc = s.activityReactionPostHandler((*slack.ReactionEvent)(evt), true)
 		wrapped = s.wrapReaction(ctx, meta, evt.Reaction, true, evt.Item)
 	case *slack.ReactionRemovedEvent:
 		meta, metaErr = s.makeEventMeta(ctx, evt.Item.Channel, nil, evt.User, evt.EventTimestamp)
+		meta.PostHandleFunc = s.activityReactionPostHandler((*slack.ReactionEvent)(evt), false)
 		wrapped = s.wrapReaction(ctx, meta, evt.Reaction, false, evt.Item)
 
 	case *slack.UserTypingEvent:
@@ -627,7 +630,12 @@ func (s *SlackClient) wrapChatResync(meta simplevent.EventMeta, latestMessage st
 				return latestMessage != "" && latestMessage != "0000000000.000000", nil
 			}
 			_, _, latestBridgedID, _ := slackid.ParseMessageID(latestBridgedMessage.ID)
-			return latestBridgedID < latestMessage, nil
+			needsBackfill := latestBridgedID < latestMessage
+			if needsBackfill && latestBridgedID != "" && s.Main.Config.ActivityRoom {
+				// Messages that the forward backfill brings in after this one were missed while disconnected.
+				s.activityFloors.set(latestBridgedMessage.Room, latestBridgedID)
+			}
+			return needsBackfill, nil
 		},
 	}
 }

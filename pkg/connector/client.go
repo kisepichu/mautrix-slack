@@ -160,6 +160,7 @@ type SlackClient struct {
 	catchUpLock    sync.Mutex
 	catchUpRunning bool
 	catchUpPending bool
+	activityFloors activityFloors
 
 	fileCreatedListeners *exsync.Map[string, chan struct{}]
 

@@ -373,6 +373,8 @@ func (s *SlackClient) HandleMatrixReadReceipt(ctx context.Context, msg *bridgev2
 		return bridgev2.ErrNotLoggedIn
 	} else if !s.IsRealUser {
 		return nil
+	} else if msg.Portal.ID == slackid.MakeActivityPortalID(s.TeamID, s.UserID) {
+		return nil
 	}
 	var threadTS string
 	var threadMsg *database.Message
