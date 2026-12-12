@@ -455,6 +455,9 @@ func (s *SlackClient) getTeamInfo() *bridgev2.ChatInfo {
 }
 
 func (s *SlackClient) GetChatInfo(ctx context.Context, portal *bridgev2.Portal) (*bridgev2.ChatInfo, error) {
+	if portal.ID == slackid.MakeActivityPortalID(s.TeamID, s.UserID) {
+		return s.getActivityInfo(), nil
+	}
 	teamID, channelID := slackid.ParsePortalID(portal.ID)
 	if teamID == "" {
 		return nil, fmt.Errorf("invalid portal ID %q", portal.ID)

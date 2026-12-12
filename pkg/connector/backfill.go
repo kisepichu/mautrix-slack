@@ -105,6 +105,7 @@ func (s *SlackClient) FetchMessages(ctx context.Context, params bridgev2.FetchMe
 		return nil, err
 	}
 	convertedMessages := make([]*bridgev2.BackfillMessage, 0, len(chunk.Messages))
+	var activityMessages []slack.Message
 	var maxMsgID string
 	for _, msg := range chunk.Messages {
 		if threadTS != "" && msg.Timestamp == threadTS {
@@ -115,6 +116,9 @@ func (s *SlackClient) FetchMessages(ctx context.Context, params bridgev2.FetchMe
 			continue
 		}
 		convertedMessages = append(convertedMessages, s.wrapBackfillMessage(ctx, params.Portal, &msg.Msg, threadTS != ""))
+		if params.Forward && s.Main.Config.ActivityRoom && s.activityFloors.isAfter(params.Portal.PortalKey, msg.Timestamp) {
+			activityMessages = append(activityMessages, msg)
+		}
 		if maxMsgID < msg.Timestamp {
 			maxMsgID = msg.Timestamp
 		}
@@ -128,6 +132,16 @@ func (s *SlackClient) FetchMessages(ctx context.Context, params bridgev2.FetchMe
 		MarkRead: lastRead != "" && maxMsgID != "" && lastRead >= maxMsgID,
 
 		AggressiveDeduplication: threadTS != "",
+	}
+	if params.Forward && s.Main.Config.ActivityRoom {
+		key := params.Portal.PortalKey
+		s.activityFloors.addPending(key, activityMessages)
+		// bridgev2 calls this after the batch was sent, so the originals are in the database and can be linked.
+		// With batch sending, bridgev2 fetches the replies of backfilled threads while it builds the main batch and
+		// never calls their callbacks, so the main timeline's callback also queues the replies they left pending.
+		resp.CompleteCallback = func() {
+			s.queueActivityBackfill(ctx, params.Portal, channelID, s.activityFloors.takePending(key))
+		}
 	}
 	if !resp.MarkRead && lastRead != "" && threadTS == "" {
 		resp.ReadUpTo = slackid.ParseSlackTimestamp(lastRead)

@@ -158,6 +158,12 @@ type SlackClient struct {
 	rtmHelloReceived atomic.Bool
 	canAtChannel     atomic.Pointer[bool]
 
+	socketGap      socketModeGapTracker
+	catchUpLock    sync.Mutex
+	catchUpRunning bool
+	catchUpPending bool
+	activityFloors activityFloors
+
 	fileCreatedListeners *exsync.Map[string, chan struct{}]
 
 	chatInfoCache          map[string]chatInfoCacheEntry
@@ -241,6 +247,18 @@ func (s *SlackClient) handleConnectError(ctx context.Context, err error, attempt
 		})
 	}
 	return false
+}
+
+// isSlackCredentialError reports whether err means the login's tokens are no longer usable, so that
+// reconnecting cannot help. handleConnectError invalidates the login or disconnects until restart for these.
+func isSlackCredentialError(err error) bool {
+	switch slackAPIErrorCode(err) {
+	case "invalid_auth", "not_authed", "token_revoked", "token_expired",
+		"account_inactive", "team_disabled", "user_removed_from_team":
+		return true
+	default:
+		return false
+	}
 }
 
 func connectRetryDelay(attempt int, err error) time.Duration {
@@ -403,11 +421,15 @@ func (s *SlackClient) connect(ctx context.Context, bootCancel *context.CancelFun
 		go rtm.ManageConnection()
 		go s.resyncUsers(ctx)
 	} else {
+		s.socketGap.reset(time.Now())
 		go s.consumeSocketModeEvents(ctx)
 		go s.runSocketMode(ctx, cancel)
 	}
 	go s.SyncEmojis(ctx)
 	go s.syncChannels(ctx, prefetchedChannels, prefetched)
+	if !s.IsRealUser {
+		s.triggerAppCatchUp(ctx)
+	}
 	return nil
 }
 
@@ -434,6 +456,11 @@ func (s *SlackClient) consumeSocketModeEvents(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case evt := <-eventChan:
+			// The connection may have been cancelled (logout, invalidated credentials) while this event was
+			// queued. Handling it would send a stale connecting/transient state after the final one.
+			if ctx.Err() != nil {
+				return
+			}
 			s.HandleSocketModeEvent(ctx, evt)
 		}
 	}
@@ -488,8 +515,16 @@ func (s *SlackClient) runSocketMode(ctx context.Context, cancel context.CancelFu
 	log := zerolog.Ctx(ctx)
 	for ctx.Err() == nil {
 		err := s.SocketMode.RunContext(ctx)
+		if ctx.Err() != nil {
+			// Disconnected, logged out, replaced or invalidated: whoever canceled the context owns the state.
+			return
+		}
 		//lint:ignore SA4023 -
 		if err != nil {
+			if isSlackCredentialError(err) {
+				s.handleConnectError(ctx, err, 0)
+				return
+			}
 			log.Err(err).Msg("Error in socket mode connection")
 			s.UserLogin.BridgeState.Send(status.BridgeState{
 				StateEvent: status.StateTransientDisconnect,

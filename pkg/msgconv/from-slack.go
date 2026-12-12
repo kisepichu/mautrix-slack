@@ -301,6 +301,28 @@ func (mc *MessageConverter) slackTextToMatrix(ctx context.Context, text string) 
 	}
 }
 
+// QuoteToMatrix renders a Slack message for quoting it in another room. It returns the message's text as Matrix HTML
+// (blocks and attachments are not rendered, and files are listed by name instead of being reuploaded), and the
+// matrix.to URL of the bridged message, or "" if the message has no Matrix event.
+func (mc *MessageConverter) QuoteToMatrix(ctx context.Context, source *bridgev2.UserLogin, channelID string, msg *slack.Msg) (quoteHTML, messageURL string) {
+	ctx = context.WithValue(ctx, contextKeySource, source)
+	var out strings.Builder
+	if msg.Text != "" {
+		out.WriteString(mc.mrkdwnToMatrixHtml(ctx, msg.Text, &event.Mentions{}))
+	}
+	for _, file := range msg.Files {
+		if file.Mode == "tombstone" {
+			continue
+		}
+		if out.Len() > 0 {
+			out.WriteString("<br>")
+		}
+		out.WriteString("File: ")
+		out.WriteString(html.EscapeString(cmp.Or(file.Name, file.Title, file.ID)))
+	}
+	return out.String(), mc.GetMentionedMessageURL(ctx, channelID, msg.Timestamp)
+}
+
 func makeErrorMessage(partID networkid.PartID, message string, args ...any) *bridgev2.ConvertedMessagePart {
 	if len(args) > 0 {
 		message = fmt.Sprintf(message, args...)

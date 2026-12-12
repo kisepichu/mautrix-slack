@@ -176,11 +176,25 @@ func (s *SlackClient) HandleSlackEvent(ctx context.Context, rawEvt any) {
 func (s *SlackClient) HandleSocketModeEvent(ctx context.Context, evt socketmode.Event) {
 	switch evt.Type {
 	case socketmode.EventTypeConnecting:
+		s.socketGap.lost(time.Now())
 		s.UserLogin.BridgeState.Send(status.BridgeState{StateEvent: status.StateConnecting})
 	case socketmode.EventTypeConnectionError:
-		s.UserLogin.BridgeState.Send(status.BridgeState{StateEvent: status.StateTransientDisconnect, Error: "slack-socketmode-connection-error"})
+		s.socketGap.lost(time.Now())
+		if connErr, ok := evt.Data.(*slack.ConnectionErrorEvent); ok && isSlackCredentialError(connErr.ErrorObj) {
+			// slackgo retries these forever, so stop the connection here.
+			s.handleConnectError(ctx, connErr.ErrorObj, 0)
+		} else {
+			s.UserLogin.BridgeState.Send(status.BridgeState{StateEvent: status.StateTransientDisconnect, Error: "slack-socketmode-connection-error"})
+		}
+	case socketmode.EventTypeDisconnect:
+		s.socketGap.lost(time.Now())
 	case socketmode.EventTypeConnected:
 		s.UserLogin.BridgeState.Send(status.BridgeState{StateEvent: status.StateConnected})
+		go s.checkAuthOnSocketModeConnect(ctx)
+		if s.socketGap.reconnected(time.Now()) {
+			s.UserLogin.Log.Info().Msg("Socket Mode reconnected after a long disconnection, catching up")
+			s.triggerAppCatchUp(ctx)
+		}
 	case socketmode.EventTypeEventsAPI:
 		eaEvt, ok := evt.Data.(slackevents.EventsAPIEvent)
 		if !ok {
@@ -197,6 +211,24 @@ func (s *SlackClient) HandleSocketModeEvent(ctx context.Context, evt socketmode.
 	}
 	if evt.Request != nil && evt.Request.EnvelopeID != "" {
 		s.SocketMode.Ack(*evt.Request)
+	}
+}
+
+// checkAuthOnSocketModeConnect calls auth.test after Socket Mode connects. Socket Mode only uses the app-level
+// token, so this notices a revoked bot or user token (or a removed app) while the login is running.
+func (s *SlackClient) checkAuthOnSocketModeConnect(ctx context.Context) {
+	cli := s.Client
+	if cli == nil {
+		return
+	}
+	_, err := cli.AuthTestContext(ctx)
+	if err == nil {
+		return
+	}
+	if isSlackCredentialError(err) {
+		s.handleConnectError(ctx, err, 0)
+	} else if ctx.Err() == nil {
+		s.UserLogin.Log.Warn().Err(err).Msg("Failed to check token after Socket Mode connected")
 	}
 }
 
@@ -311,13 +343,16 @@ func (s *SlackClient) wrapEvent(ctx context.Context, rawEvt any) (bridgev2.Remot
 			}
 			return c
 		})
+		meta.PostHandleFunc = s.activityMessagePostHandler(evt)
 		wrapped = s.wrapMessage(meta, evt)
 
 	case *slack.ReactionAddedEvent:
 		meta, metaErr = s.makeEventMeta(ctx, evt.Item.Channel, nil, evt.User, evt.EventTimestamp)
+		meta.PostHandleFunc = s.activityReactionPostHandler((*slack.ReactionEvent)(evt), true)
 		wrapped = s.wrapReaction(ctx, meta, evt.Reaction, true, evt.Item)
 	case *slack.ReactionRemovedEvent:
 		meta, metaErr = s.makeEventMeta(ctx, evt.Item.Channel, nil, evt.User, evt.EventTimestamp)
+		meta.PostHandleFunc = s.activityReactionPostHandler((*slack.ReactionEvent)(evt), false)
 		wrapped = s.wrapReaction(ctx, meta, evt.Reaction, false, evt.Item)
 
 	case *slack.UserTypingEvent:
@@ -600,7 +635,12 @@ func (s *SlackClient) wrapChatResync(meta simplevent.EventMeta, latestMessage st
 				return latestMessage != "" && latestMessage != "0000000000.000000", nil
 			}
 			_, _, latestBridgedID, _ := slackid.ParseMessageID(latestBridgedMessage.ID)
-			return latestBridgedID < latestMessage, nil
+			needsBackfill := latestBridgedID < latestMessage
+			if needsBackfill && latestBridgedID != "" && s.Main.Config.ActivityRoom {
+				// Messages that the forward backfill brings in after this one were missed while disconnected.
+				s.activityFloors.set(latestBridgedMessage.Room, latestBridgedID)
+			}
+			return needsBackfill, nil
 		},
 	}
 }
